@@ -1,3 +1,0 @@
-enable docker.service
-disable chronyd.service
-enable keyd.service

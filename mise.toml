@@ -1,0 +1,40 @@
+[tools]
+just = "1.59.0"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
+"github:bootc-dev/bcvk" = "0.22.0"
+
+[tasks.check]
+description = "Check the scripts and the Justfile"
+run = [
+  "just check",
+  "shellcheck build_files/*.sh",
+  "shfmt --diff --indent 4 build_files/*.sh",
+]
+
+# "rechunk" is necessary. The layers of the base contain an old kernel that a
+# newer layer hides. bootc finds both and does not install the image.
+[tasks.build]
+description = "Build the image with Podman and write it as clean layers"
+run = [
+  "just build fedora-image testing",
+  "just rechunk fedora-image testing",
+]
+
+[tasks.vm-disk]
+description = "Install the local image on a virtual disk"
+run = [
+  "mkdir -p output",
+  "rm -f output/vm.qcow2",
+  "bcvk to-disk --filesystem btrfs --disk-size 40G --format qcow2 --vcpus 4 localhost/fedora-image:testing output/vm.qcow2",
+  "cp /usr/share/edk2/ovmf/OVMF_VARS.fd output/vars.fd",
+]
+
+[tasks.vm]
+description = "Start the virtual disk"
+run = """
+qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 8G \
+  -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/ovmf/OVMF_CODE.fd \
+  -drive if=pflash,format=raw,file=output/vars.fd \
+  -drive file=output/vm.qcow2,if=virtio,discard=unmap \
+  -nic user,model=virtio -vga virtio"""
