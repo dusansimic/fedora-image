@@ -1,86 +1,146 @@
-# image-template
+# fedora-image
 
-# Purpose
+This is my personal Fedora Silverblue image. It is a bootc image.
 
-This repository is meant to be a template for building your own custom Universal Blue image. This template is the recommended way to make customizations to any image published by the Universal Blue Project:
-- [Aurora](https://getaurora.dev/)
-- [Bazzite](https://bazzite.gg/)
-- [Bluefin](https://projectbluefin.io/)
-- [uCore](https://projectucore.io/)
-- [main](https://github.com/ublue-os/main/)
-- [hwe](https://github.com/ublue-os/hwe/) 
+- Base: `ghcr.io/ublue-os/silverblue-main:45` (Universal Blue, GNOME, Fedora 45).
+- Image: `ghcr.io/dusansimic/fedora-image`.
+- The build signs each image with cosign. The key is `cosign.pub`.
 
-This template includes a Containerfile and a Github workflow for building the container image. As soon as the workflow is enabled in your repository, it will build the container image and push it to the Github Container Registry.
+The published tag is currently `testing`. The tag `latest` still has the old Fedora 42 image. It moves to the new image in a later step.
 
-# Prerequisites
+## Added packages
 
-Working knowledge in the following topics:
+Packages from Fedora:
 
-- Containers
-  - https://www.youtube.com/watch?v=SnSH8Ht3MIc
-  - https://www.mankier.com/5/Containerfile
-- rpm-ostree
-  - https://coreos.github.io/rpm-ostree/container/
-- Fedora Silverblue (and other Fedora Atomic variants)
-  - https://docs.fedoraproject.org/en-US/fedora-silverblue/
-- Github Workflows
-  - https://docs.github.com/en/actions/using-workflows
+- `firefox`, `fish`, `git-lfs`, `mosh`, `conda`
+- `gnome-console`, `sushi`, `fira-code-fonts`, `NetworkManager-sstp-gnome`
+- `vim-default-editor` (replaces `nano-default-editor`)
+- `qemu-kvm`, `libvirt-daemon-kvm`, `libvirt-daemon-config-network`, `virt-install`, `virt-manager`, `virt-viewer`
 
-# How to Use
+Packages from other repositories:
 
-## Template
+- Docker: `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin`, `docker-compose-plugin`
+- Terra: `keyd`, `mise`
+- COPR (aquacash5): `adwaita-mono-nerd-fonts`, `cascadia-code-nerd-fonts`, `fira-code-nerd-fonts`
+- RPM Fusion: `VirtualBox`. The build compiles the kernel modules for the kernel of the image.
+- HashiCorp: `vagrant`, with the `vagrant-libvirt` plugin for all users.
 
-Select `Use this Template` and create a new repository from it. To enable the workflows, you may need to go the `Actions` tab of the new repository and click to enable workflows.
+Command-line tools (`uv`, `gh`, `eza`, and others) come from mise. See "Command-line tools" below.
 
-## Containerfile
+## Install on a machine
 
-This file defines the operations used to customize the selected image. It contains examples of possible modifications, including how to:
-- change the upstream from which the custom image is derived
-- add additional RPM packages
-- add binaries as a layer from other images
+Shut down all VirtualBox machines first. Do not save their state.
 
-## Workflows
+Run these commands:
 
-### build.yml
+```sh
+# 1. Keep the current system as a boot entry
+sudo ostree admin pin 0
 
-This workflow creates your custom OCI image and publishes it to the Github Container Registry (GHCR). By default, the image name will match the Github repository name.
+# 2. Look for packages that you added on the machine
+rpm-ostree status # if it shows LayeredPackages: sudo rpm-ostree reset
 
-#### Container Signing
+# 3. Switch and restart
+sudo bootc switch ghcr.io/dusansimic/fedora-image:testing
+sudo systemctl reboot
+```
 
-Container signing is important for end-user security and is enabled on all Universal Blue images. It is recommended you set this up, and by default the image builds *will fail* if you don't.
+After the restart, run these commands:
 
-This provides users a method of verifying the image.
+```sh
+# 4. Make sure that the new version is active. It must show Fedora 45.
+grep ^VERSION= /etc/os-release
 
-1. Install the [cosign CLI tool](https://edu.chainguard.dev/open-source/sigstore/cosign/how-to-install-cosign/#installing-cosign-with-the-cosign-binary)
+# 5. Get access to Docker and the virtual machine tools, then log out and log in
+sudo usermod -aG docker,libvirt,vboxusers $USER
 
-2. Run inside your repo folder:
+# 6. Find out if the ostree bug can occur on this machine
+findmnt --fstab /boot
+```
 
-    ```bash
-    cosign generate-key-pair
-    ```
+If command 6 shows nothing, updates can be lost at the restart. This is a bug in ostree 2026.4. Run this command one time:
 
-    
-    - Do NOT put in a password when it asks you to, just press enter. The signing key will be used in GitHub Actions and will not work if it is encrypted.
+```sh
+sudo systemctl mask --now boot.automount
+```
 
-> [!WARNING]
-> Be careful to *never* accidentally commit `cosign.key` into your git repo.
+If command 6 shows a line, do nothing.
 
-3. Add the private key to GitHub
+## Update, roll back, status
 
-    - This can also be done manually. Go to your repository settings, under Secrets and Variables -> Actions
-    ![image](https://user-images.githubusercontent.com/1264109/216735595-0ecf1b66-b9ee-439e-87d7-c8cc43c2110a.png)
-    Add a new secret and name it `SIGNING_SECRET`, then paste the contents of `cosign.key` into the secret and save it. Make sure it's the .key file and not the .pub file. Once done, it should look like this:
-    ![image](https://user-images.githubusercontent.com/1264109/216735690-2d19271f-cee2-45ac-a039-23e6a4c16b34.png)
+```sh
+sudo bootc upgrade    # update
+sudo bootc rollback   # go back to the old system, then restart
+sudo bootc status     # see the state
+```
 
-    - (CLI instructions) If you have the `github-cli` installed, run:
+You can also select the old entry in the boot menu.
 
-    ```bash
-    gh secret set SIGNING_SECRET < cosign.key
-    ```
+## Command-line tools
 
-4. Commit the `cosign.pub` file into your git repository
+Install the tools of your user with mise:
 
-### Examples
-- [m2os](https://github.com/m2giles/m2os)
-- [bos](https://github.com/bsherman/bos)
-- [homer](https://github.com/bketelsen/homer/)
+```sh
+mise use -g uv gh eza yq opentofu aws-cli ansible java@21 \
+    pypi:s3cmd github:gittower/git-flow-next
+```
+
+If fish does not find the tools, add `mise activate fish | source` to `~/.config/fish/config.fish`.
+
+## Add a package
+
+1. Edit `build_files/build.sh`.
+2. Run `mise run check`.
+3. Run `mise run build`.
+4. Open a pull request.
+
+Do not use `rpm-ostree install` on the machine.
+
+An external repository file in `system_files/etc/yum.repos.d` must have `enabled=0`. The script enables the repository only for its own `dnf5` command.
+
+## Move to a new Fedora release
+
+1. Change the number in the `FROM` line of the `Containerfile`.
+2. Check that RPM Fusion and HashiCorp have packages for the new release.
+3. Publish with the tag `testing` first. Use the tag `latest` only after a test on a real machine.
+
+## Virtual machines
+
+Use `virt-manager` for KVM guests.
+
+Use Vagrant for scripted machines. Name the provider:
+
+```sh
+vagrant up --provider=libvirt
+vagrant up --provider=virtualbox
+```
+
+For a shared folder with libvirt, use virtiofs. The default is NFS, and it asks for your sudo password. Shared folders with VirtualBox work without a change. Example `Vagrantfile`:
+
+```ruby
+Vagrant.configure("2") do |config|
+  config.vm.box = "generic/alpine319"
+  config.vm.provider :libvirt do |l|
+    l.memorybacking :access, mode: "shared"
+  end
+  config.vm.synced_folder ".", "/vagrant", disabled: false, type: "virtiofs"
+end
+```
+
+If Vagrant shows an error about old plugins, run `vagrant plugin repair`.
+
+Limits:
+
+- The image has no signature key for the VirtualBox kernel modules. With Secure Boot on, the modules do not load. KVM, libvirt and Vagrant still work. Check with `mokutil --sb-state`.
+- The image does not include the VirtualBox Extension Pack.
+
+## Build and test locally
+
+```sh
+mise run check     # shellcheck, shfmt and Justfile syntax
+mise run build     # build the image with Podman and rechunk it
+mise run vm-disk   # install the image on a virtual disk (bcvk)
+mise run vm        # start the virtual disk
+```
+
+Commit the changes before `mise run build`. The Justfile reads git information.
