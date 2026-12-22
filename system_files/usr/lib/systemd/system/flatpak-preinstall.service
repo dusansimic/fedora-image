@@ -1,11 +1,23 @@
 [Unit]
 Description=Install the Flatpak apps of the image
+Documentation=man:flatpak-preinstall(1)
+# A target waits for each unit that it wants, if the unit has the default
+# dependencies. Then the login screen waits for the full download at the
+# first boot. Without default dependencies the install runs in the
+# background. These lines are the default dependencies, without the target.
+DefaultDependencies=no
+Requires=sysinit.target
+After=sysinit.target basic.target network-online.target flatpak-add-fedora-repos.service
 Wants=network-online.target
-After=network-online.target flatpak-add-fedora-repos.service
+Conflicts=shutdown.target
+Before=shutdown.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/flatpak preinstall -y --noninteractive
+RemainAfterExit=true
 Restart=on-failure
 RestartSec=30
 Nice=10
