@@ -1,0 +1,9 @@
+[ardia]
+name=Ardia
+baseurl=https://ardia.dev/rpm/stable/$basearch/
+type=rpm
+skip_if_unavailable=True
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://ardia.dev/rpm/ardia.asc
+enabled=0

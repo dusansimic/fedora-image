@@ -12,13 +12,14 @@ The published tag is currently `testing`. The tag `latest` still has the old Fed
 
 Packages from Fedora:
 
-- `firefox`, `fish`, `git-lfs`, `mosh`, `conda`
+- `fish`, `git-lfs`, `mosh`, `conda`
 - `gnome-console`, `sushi`, `fira-code-fonts`, `NetworkManager-sstp-gnome`
 - `vim-default-editor` (replaces `nano-default-editor`)
 - `qemu-kvm`, `libvirt-daemon-kvm`, `libvirt-daemon-config-network`, `virt-install`, `virt-manager`, `virt-viewer`
 
 Packages from other repositories:
 
+- Ardia: `ardia`
 - Docker: `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin`, `docker-compose-plugin`
 - Terra: `keyd`, `mise`
 - COPR (aquacash5): `adwaita-mono-nerd-fonts`, `cascadia-code-nerd-fonts`, `fira-code-nerd-fonts`
@@ -26,6 +27,17 @@ Packages from other repositories:
 - HashiCorp: `vagrant`, with the `vagrant-libvirt` plugin for all users.
 
 Command-line tools (`uv`, `gh`, `eza`, and others) come from mise. See "Command-line tools" below.
+
+## Flatpak apps
+
+The image installs these apps from Flathub:
+
+- Zen browser: `app.zen_browser.zen`
+- Junction: `re.sonny.Junction`. It is the default app for web links. It lets you choose a browser (Ardia or Zen) for each link. The file `/etc/xdg/mimeapps.list` sets this.
+
+A Flatpak app cannot be installed when the image is built. So the image has one file for each app in `/usr/share/flatpak/preinstall.d`. The service `flatpak-preinstall.service` runs `flatpak preinstall` at each boot. It needs a network. At the first boot the apps can take some minutes to appear.
+
+`flatpak preinstall` keeps the apps equal to the files. If a later image does not have a `.preinstall` file, the app is uninstalled at the next boot. If you uninstall an app yourself, it is not installed again.
 
 ## Install on a machine
 
@@ -66,6 +78,24 @@ sudo systemctl mask --now boot.automount
 
 If command 6 shows a line, do nothing.
 
+Then do these steps:
+
+```sh
+# 7. Wait until the list shows Zen and Junction (first boot, network needed)
+flatpak list --app
+```
+
+8. If your own `~/.config/mimeapps.list` has an old browser, set Junction as the default: GNOME Settings › Apps › Default Apps › Web › Junction.
+9. To import your Firefox profile into Zen, run these commands. Open Zen, import from Firefox, and close Zen. Then run the reset command:
+
+```sh
+flatpak override --user --filesystem=~/.mozilla:ro app.zen_browser.zen
+# open Zen, import from Firefox, close Zen
+flatpak override --user --reset app.zen_browser.zen
+```
+
+10. In Ardia, turn off the update check: Settings › General › Updates. The image build gives the updates.
+
 ## Update, roll back, status
 
 ```sh
@@ -96,7 +126,7 @@ If fish does not find the tools, add `mise activate fish | source` to `~/.config
 
 Do not use `rpm-ostree install` on the machine.
 
-An external repository file in `system_files/etc/yum.repos.d` must have `enabled=0`. The script enables the repository only for its own `dnf5` command.
+An external repository file in `system_files/etc/yum.repos.d` must have `enabled=0`. The script enables the repository only for its own `dnf5` command. The `ardia` package has its own `ardia.repo` with `enabled=1`. Our file stays, and the script deletes the `ardia.repo.rpmnew` file of the package.
 
 ## Move to a new Fedora release
 
